@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reading Tracker Pro++++</title>
+
+<style>
+body{
+  font-family:'Segoe UI', sans-serif;
+  margin:0;
+  background:#667eea;
+  color:#333;
+  padding-bottom:100px;
+  transition:0.3s;
+}
+
+.dark{background:#121212 !important;color:#fff !important;}
+
+.nav{
+  display:flex;
+  justify-content:space-around;
+  background:#fff;
+  padding:10px;
+  position:fixed;
+  bottom:0;
+  width:100%;
+}
+
+.page{display:none;padding:20px;}
+.active{display:block;}
+
+.container{
+  background:#fff;
+  padding:15px;
+  border-radius:12px;
+}
+
+.dark .container{background:#1e1e1e;}
+
+input, textarea, button, select{
+  width:100%;
+  margin-top:10px;
+  padding:10px;
+  border-radius:8px;
+}
+
+.dark input,.dark textarea,.dark select{
+  background:#2c2c2c;
+  color:#fff;
+  border:1px solid #555;
+}
+
+button{
+  background:#667eea;
+  color:#fff;
+  border:none;
+}
+
+.dark button{background:#333;}
+
+iframe{
+  width:100%;
+  height:400px;
+  border:none;
+  margin-top:10px;
+}
+
+.result{
+  padding:10px;
+  border-bottom:1px solid #eee;
+  cursor:pointer;
+}
+
+.bookmark{
+  padding:10px;
+  border-bottom:1px solid #ddd;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div id="home" class="page active">
+  <div class="container">
+    <h3>📚 Buku Saya</h3>
+    <input id="bookTitle" placeholder="Judul buku">
+    <input id="totalPages" type="number" placeholder="Total halaman">
+    <input id="pagesRead" type="number" placeholder="Halaman dibaca">
+    <textarea id="notes" placeholder="Catatan"></textarea>
+    <button onclick="addBook()">Tambah</button>
+    <div id="bookList"></div>
+  </div>
+</div>
+
+<!-- REMINDER -->
+<div id="reminder" class="page">
+  <div class="container">
+    <h3>⏰ Pengingat Membaca</h3>
+    <input type="time" id="reminderTime">
+    <button onclick="setReminder()">Aktifkan</button>
+    <p id="reminderInfo"></p>
+  </div>
+</div>
+
+<!-- ONLINE -->
+<div id="online" class="page">
+  <div class="container">
+    <h3>🌐 Buku Online</h3>
+
+    <button onclick="toggleDarkMode()">🌙 Dark Mode</button>
+
+    <input id="searchInput" placeholder="Cari buku..." oninput="searchBooks()">
+
+    <div id="loading" style="display:none;text-align:center;margin-top:10px">
+      ⏳ Mencari buku...
+    </div>
+
+    <div id="searchResults"></div>
+
+    <select onchange="openBook(this.value)">
+      <option value="">Pilih buku</option>
+      <option value="https://archive.org/embed/prideprejudice00aust_1">Pride and Prejudice</option>
+      <option value="https://archive.org/embed/alicesadventuresinwonderland">Alice in Wonderland</option>
+    </select>
+
+    <button onclick="addBookmark()">⭐ Bookmark</button>
+
+    <button onclick="toggleFullscreen()">⛶ Fullscreen</button>
+
+    <a id="openLink" target="_blank">
+      <button>🌐 Buka di Browser</button>
+    </a>
+
+    <!-- FIXED CONTAINER -->
+    <div id="readerContainer">
+      <iframe id="bookFrame"></iframe>
+    </div>
+
+    <h3>📌 Bookmark</h3>
+    <div id="bookmarkList"></div>
+  </div>
+</div>
+
+<!-- ACCOUNT -->
+<div id="account" class="page">
+  <div class="container">
+    <h3>👤 Akun</h3>
+
+    <div id="loginBox">
+      <input id="username" placeholder="Masukkan username">
+      <button onclick="login()">Login</button>
+    </div>
+
+    <div id="userBox" style="display:none">
+      <p>Login sebagai: <b id="userDisplay"></b></p>
+      <button onclick="logout()">Logout</button>
+    </div>
+
+    <hr>
+
+    <h3>💾 Backup Data</h3>
+    <button onclick="downloadData()">⬇️ Download Data</button>
+  </div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <button onclick="showPage('home')">📚</button>
+  <button onclick="showPage('reminder')">⏰</button>
+  <button onclick="showPage('online')">🌐</button>
+  <button onclick="showPage('account')">👤</button>
+</div>
+
+<script>
+let books = JSON.parse(localStorage.getItem('books')) || [];
+let bookmarks = JSON.parse(localStorage.getItem('bookmarks')) || [];
+let currentBookURL = '';
+let currentBookTitle = '';
+let searchTimeout;
+
+/* NAV */
+function showPage(p){
+  document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+  document.getElementById(p).classList.add('active');
+}
+
+/* LOGIN */
+function login(){
+  const user=document.getElementById('username').value;
+  if(!user)return alert('Isi username');
+  localStorage.setItem('user',user);
+  checkLogin();
+}
+function logout(){
+  localStorage.removeItem('user');
+  checkLogin();
+}
+function checkLogin(){
+  const user=localStorage.getItem('user');
+  if(user){
+    loginBox.style.display='none';
+    userBox.style.display='block';
+    userDisplay.innerText=user;
+  }else{
+    loginBox.style.display='block';
+    userBox.style.display='none';
+  }
+}
+
+/* DOWNLOAD */
+function downloadData(){
+  const data={books,bookmarks,user:localStorage.getItem('user')};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='reading-data.json';
+  a.click();
+}
+
+/* BOOK */
+function addBook(){
+  const t=bookTitle.value;
+  const total=totalPages.value;
+  const read=pagesRead.value;
+  if(!t||!total||!read)return alert('Isi semua');
+  books.push({title:t,total,read});
+  localStorage.setItem('books',JSON.stringify(books));
+  renderBooks();
+}
+
+function renderBooks(){
+  bookList.innerHTML='';
+  books.forEach(b=>{
+    const p=(b.read/b.total)*100;
+    bookList.innerHTML+=`
+    <div>
+    <b>${b.title}</b><br>${b.read}/${b.total}
+    <div style="background:#ddd">
+    <div style="width:${p}%;background:#667eea;height:10px"></div>
+    </div></div>`;
+  });
+}
+
+/* SEARCH */
+function searchBooks(){
+  clearTimeout(searchTimeout);
+  searchTimeout=setTimeout(async ()=>{
+    const q=searchInput.value;
+    if(!q)return;
+
+    loading.style.display='block';
+    searchResults.innerHTML='';
+
+    try{
+      const res=await fetch(`https://openlibrary.org/search.json?q=${q}&limit=6`);
+      const data=await res.json();
+      loading.style.display='none';
+
+      data.docs.forEach(b=>{
+        if(!b.ia)return;
+        const d=document.createElement('div');
+        d.className='result';
+        d.innerHTML=`<b>${b.title}</b><br>${b.author_name?.[0]||''}`;
+        d.onclick=()=>{
+          const url=`https://archive.org/embed/${b.ia[0]}`;
+          openBook(url,b.title);
+        };
+        searchResults.appendChild(d);
+      });
+
+    }catch{
+      loading.style.display='none';
+      searchResults.innerHTML='⚠️ Error';
+    }
+  },300);
+}
+
+/* OPEN BOOK */
+function openBook(url,title='Buku'){
+  currentBookURL=url;
+  currentBookTitle=title;
+  bookFrame.src=url;
+  updateExternalLink();
+}
+
+function updateExternalLink(){
+  openLink.href=currentBookURL || "#";
+}
+
+/* FULLSCREEN FIX */
+function toggleFullscreen(){
+  const el=document.getElementById('readerContainer');
+
+  if(!document.fullscreenElement){
+    if(el.requestFullscreen){
+      el.requestFullscreen();
+    }else if(el.webkitRequestFullscreen){
+      el.webkitRequestFullscreen();
+    }
+  }else{
+    document.exitFullscreen();
+  }
+}
+
+/* BOOKMARK */
+function addBookmark(){
+  if(!currentBookURL)return alert('Buka buku dulu');
+  if(bookmarks.find(b=>b.url===currentBookURL))return alert('Sudah ada');
+  bookmarks.push({title:currentBookTitle,url:currentBookURL});
+  localStorage.setItem('bookmarks',JSON.stringify(bookmarks));
+  renderBookmarks();
+}
+
+function deleteBookmark(i){
+  bookmarks.splice(i,1);
+  localStorage.setItem('bookmarks',JSON.stringify(bookmarks));
+  renderBookmarks();
+}
+
+function renderBookmarks(){
+  bookmarkList.innerHTML='';
+  bookmarks.forEach((b,i)=>{
+    bookmarkList.innerHTML+=`
+    <div class="bookmark">
+      <b onclick="openBook('${b.url}','${b.title}')">${b.title}</b>
+      <button onclick="deleteBookmark(${i})">❌</button>
+    </div>`;
+  });
+}
+
+/* DARK MODE */
+function toggleDarkMode(){
+  document.body.classList.toggle('dark');
+  localStorage.setItem('darkMode',document.body.classList.contains('dark'));
+}
+if(localStorage.getItem('darkMode')==='true'){
+  document.body.classList.add('dark');
+}
+
+/* INIT */
+renderBooks();
+renderBookmarks();
+checkLogin();
+updateExternalLink();
+
+</script>
+
+</body>
+</html>
